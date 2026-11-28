@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agys — пост мониторинга рек</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6fed'/%3E%3Cpath d='M5 13c3.5-3 7.5 3 11 0s7.5 3 11 0M5 19c3.5-3 7.5 3 11 0s7.5 3 11 0' stroke='%23fff' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:opsz,wght@6..12,400..900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Палитра и шрифты — те же, что во фронтенде Agys */
+:root {
+  --page: #f5f5f3; --ink: #1f2328; --mute: #707782; --line: #e6e6e2;
+  --accent: #2f6fed; --accent-dark: #1f55c4; --navy: #232c5e; --teal: #1f8aa8;
+  --green: #3fb67b; --green-t: #e6f6ed; --green-x: #1d7a4b;
+  --yellow: #f2c230; --yellow-t: #fdf5d8; --yellow-x: #8a6a00;
+  --orange: #f08a3c; --orange-t: #fdece0; --orange-x: #a6500e;
+  --red: #e5484d; --red-t: #fde6eb; --red-x: #c4284f;
+  --sans: "Nunito Sans", ui-sans-serif, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --ease: cubic-bezier(.2,.7,.2,1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { background: var(--page); color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
+img, video { display: block; }
+b { font-weight: 800; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.04em; }
+
+#vp { position: fixed; inset: 0; display: grid; place-items: center; overflow: hidden; }
+#stage { width: 1600px; height: 900px; position: relative; transform-origin: center; flex-shrink: 0; }
+.slide { position: absolute; inset: 0; padding: 56px 64px 64px; display: flex; flex-direction: column; gap: 22px; visibility: hidden; opacity: 0; transform: translateY(100%); transition: transform .75s var(--ease), opacity .6s, visibility 0s .75s; }
+.slide.past { transform: translateY(-100%); }
+.slide.on { visibility: visible; opacity: 1; transform: none; transition: transform .75s var(--ease), opacity .6s; z-index: 2; }
+#stage { overflow: hidden; }
+
+/* Нижняя навигация */
+.foot { position: fixed; left: 0; right: 0; bottom: 0; height: 44px; display: flex; align-items: center; gap: 16px; padding: 0 24px; z-index: 50; font-size: 12px; color: var(--mute); pointer-events: none; }
+.brand { display: flex; align-items: baseline; gap: 2px; font-weight: 900; color: var(--navy); font-size: 15px; }
+.brand i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); align-self: flex-start; margin-top: 4px; }
+.dots { margin-left: auto; display: flex; gap: 6px; pointer-events: auto; }
+.dots span { width: 8px; height: 8px; border-radius: 99px; background: #d3d7dd; cursor: pointer; transition: all .35s var(--ease); }
+.dots span.on { width: 26px; background: var(--accent); }
+.prog { position: fixed; left: 0; bottom: 0; height: 3px; background: var(--accent); z-index: 60; transition: width .5s var(--ease); }
+
+/* Типографика */
+h1.hero { font-size: 112px; line-height: .95; font-weight: 900; letter-spacing: -0.045em; color: var(--navy); }
+h2 { font-size: 46px; line-height: 1.05; font-weight: 900; letter-spacing: -0.03em; color: var(--navy); }
+.caps { font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--teal); }
+.lead { font-size: 20px; line-height: 1.45; color: rgba(31,35,40,.8); }
+.small { font-size: 12.5px; color: var(--mute); line-height: 1.45; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+.card.p { padding: 18px; }
+.big { background: #fff; border-radius: 28px; box-shadow: 0 10px 40px rgba(35,44,94,.07); }
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.b-green { background: var(--green-t); color: var(--green-x); } .b-yellow { background: var(--yellow-t); color: var(--yellow-x); }
+.b-orange { background: var(--orange-t); color: var(--orange-x); } .b-red { background: var(--red-t); color: var(--red-x); }
+.b-blue { background: #e7efff; color: var(--accent-dark); }
+.row { display: flex; gap: 22px; } .col { display: flex; flex-direction: column; gap: 14px; }
+.grow { flex: 1; min-width: 0; }
+.pillbtn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 16px; border-radius: 999px; background: #fff; color: var(--accent-dark); font-weight: 800; font-size: 12px; border: 1px solid var(--line); cursor: pointer; }
+.src-note { position: absolute; left: 64px; bottom: 50px; font-size: 10px; color: #9aa0a8; }
+.kpi { font-size: 54px; font-weight: 900; letter-spacing: -0.04em; line-height: 1; }
+.kpi small { font-size: 20px; font-weight: 800; color: var(--mute); letter-spacing: 0; }
+
+/* Появление: data-a + --d */
+.slide [data-a] { opacity: 0; transform: translateY(26px); transition: opacity .7s var(--ease) var(--d, 0s), transform .8s var(--ease) var(--d, 0s); }
+.slide [data-a="l"] { transform: translateX(-48px); } .slide [data-a="r"] { transform: translateX(48px); } .slide [data-a="z"] { transform: scale(.92); }
+.slide.on [data-a] { opacity: 1; transform: none; }
+.fill { width: 0; transition: width 1.3s var(--ease) var(--d, .2s); }
+.slide.on .fill { width: var(--w); }
+.dot-in { opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(0); transition: all .6s var(--ease) var(--d, 1s); }
+.slide.on .dot-in { opacity: 1; transform: scale(1); }
+
+.lscale { position: relative; padding-top: 4px; }
+.lscale .seg { display: flex; gap: 4px; } .lscale .seg i { height: 8px; flex: 1; border-radius: 99px; opacity: .3; transition: opacity .4s; }
+.lscale .knob { position: absolute; top: 0; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid; box-shadow: 0 1px 4px rgba(0,0,0,.2); transition: left .6s var(--ease), border-color .6s; }
+
+/* Фото */
+.photo { border-radius: 22px; overflow: hidden; position: relative; box-shadow: 0 20px 50px rgba(35,44,94,.15); }
+.photo img { width: 100%; height: 100%; object-fit: cover; }
+.kenburns { animation: kb 18s ease-in-out infinite alternate; }
+@keyframes kb { to { transform: scale(1.08) translate(-1.5%, -1%); } }
+.hot { position: absolute; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; animation: ring 1.8s infinite; }
+.hot-l { position: absolute; background: #fff; border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 800; box-shadow: 0 6px 20px rgba(0,0,0,.25); white-space: nowrap; }
+.hot-l span { display: block; font-size: 10.5px; font-weight: 600; color: var(--mute); }
+@keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(47,111,237,.6); } 70%, 100% { box-shadow: 0 0 0 16px rgba(47,111,237,0); } }
+.waves { position: absolute; left: 0; right: 0; bottom: 0; height: 190px; overflow: hidden; pointer-events: none; }
+.waves svg { position: absolute; bottom: 0; width: 200%; height: 100%; animation: flow 14s linear infinite; }
+.waves svg:nth-child(2) { animation-duration: 9s; opacity: .7; }
+@keyframes flow { to { transform: translateX(-50%); } }
+
+/* Каналы связи */
+.lane { position: relative; height: 46px; border-radius: 12px; background: #fff; border: 1px solid var(--line); display: flex; align-items: center; padding: 0 14px; gap: 12px; overflow: hidden; }
+.lane b { font-size: 13px; width: 78px; flex-shrink: 0; }
+.lane .track { position: relative; flex: 1; height: 2px; background: repeating-linear-gradient(90deg, #d3d7dd 0 6px, transparent 6px 12px); }
+.lane .pk { position: absolute; top: -6px; width: 24px; height: 14px; border-radius: 4px; background: var(--accent); animation: pk 2.4s linear infinite; }
+@keyframes pk { from { left: -30px; } to { left: 100%; } }
+.lane .end { font-size: 11px; font-weight: 800; color: var(--mute); }
+
+/* Тур по сайту */
+.browser { background: #fff; border-radius: 14px; box-shadow: 0 30px 80px rgba(35,44,94,.18), 0 0 0 1px rgba(0,0,0,.05); overflow: hidden; display: flex; flex-direction: column; }
+.browser .chrome { height: 34px; flex-shrink: 0; background: #ececea; display: flex; align-items: center; gap: 7px; padding: 0 12px; }
+.browser .chrome i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; } .browser .chrome i:nth-child(2) { background: #febc2e; } .browser .chrome i:nth-child(3) { background: #28c840; }
+.browser .url { margin-left: 14px; width: 380px; height: 22px; border-radius: 7px; background: #fff; font: 600 11px var(--sans); color: var(--mute); display: flex; align-items: center; padding: 0 10px; }
+.screen-wrap { position: relative; width: 1104px; height: 690px; overflow: hidden; background: var(--page); }
+.screen-wrap img.frame { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .55s; }
+.screen-wrap img.frame.on { opacity: 1; }
+.spot { position: absolute; border: 3px solid var(--accent); border-radius: 14px; box-shadow: 0 0 0 9999px rgba(18,22,38,.42); opacity: 0; transition: all .7s var(--ease); pointer-events: none; z-index: 3; }
+.spot.on { opacity: 1; }
+.ptr { position: absolute; z-index: 6; width: 28px; height: 28px; left: 50%; top: 50%; transition: left .9s var(--ease), top .9s var(--ease), transform .15s; pointer-events: none; filter: drop-shadow(0 3px 5px rgba(0,0,0,.35)); }
+.ptr.press { transform: scale(.82); }
+.ripple { position: absolute; z-index: 5; width: 16px; height: 16px; margin: -8px; border-radius: 50%; border: 3px solid var(--accent); animation: rip .7s var(--ease) forwards; pointer-events: none; }
+@keyframes rip { to { transform: scale(4); opacity: 0; } }
+.step-card { transition: opacity .35s, transform .35s; }
+.step-card.out { opacity: 0; transform: translateY(10px); }
+.steps { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.steps span { height: 5px; border-radius: 9px; background: #e2e4e8; transition: background .3s; cursor: pointer; }
+.steps span.on { background: var(--accent); } .steps span.done { background: #a9c2f6; }
+
+/* Telegram */
+.phone { width: 262px; height: 600px; border-radius: 44px; background: #15171a; padding: 10px; box-shadow: 0 30px 70px rgba(35,44,94,.25); position: relative; flex-shrink: 0; }
+.phone::before { content: ""; position: absolute; top: 19px; left: 50%; width: 80px; height: 22px; margin-left: -40px; background: #15171a; border-radius: 20px; z-index: 5; }
+.tg { width: 100%; height: 100%; border-radius: 35px; overflow: hidden; display: flex; flex-direction: column; position: relative;
+  background: radial-gradient(circle at 20% 30%, rgba(255,255,255,.25) 0 2px, transparent 3px) 0 0/38px 38px, radial-gradient(circle at 70% 70%, rgba(255,255,255,.2) 0 2px, transparent 3px) 0 0/52px 52px, linear-gradient(160deg, #d4e4b9, #a9cfa6 60%, #8fc2b0); }
+.tg-head { background: #fff; padding: 38px 12px 8px; display: flex; align-items: center; gap: 9px; flex-shrink: 0; box-shadow: 0 1px 0 rgba(0,0,0,.08); }
+.tg-ava { width: 32px; height: 32px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; flex-shrink: 0; }
+.tg-head b { font-size: 13px; display: block; } .tg-head span { font-size: 10.5px; color: #3390ec; }
+.tg-role { margin-left: auto; font-size: 8.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; padding: 3px 7px; border-radius: 99px; background: #eef3fb; color: var(--accent-dark); }
+.chat { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; padding: 8px; overflow: hidden; }
+.msg { max-width: 92%; background: #fff; border-radius: 14px 14px 14px 4px; padding: 6px 9px 5px; font-size: 10.5px; line-height: 1.36; box-shadow: 0 1px 1px rgba(0,0,0,.12); align-self: flex-start; animation: pop .45s var(--ease) both; overflow-wrap: anywhere; flex-shrink: 0; }
+.msg.out { align-self: flex-end; background: #effdde; border-radius: 14px 14px 4px 14px; }
+.msg .t { float: right; font-size: 9px; color: #8aa0a8; margin: 5px 0 -2px 8px; }
+.msg.out .t { color: #5fa75a; }
+.kb { display: flex; flex-direction: column; gap: 3px; align-self: stretch; animation: pop .45s var(--ease) both; flex-shrink: 0; }
+.kb div { display: flex; gap: 3px; }
+.kb span { flex: 1; text-align: center; padding: 6px 4px; border-radius: 9px; background: rgba(60,95,70,.4); color: #fff; font-size: 10.5px; font-weight: 700; transition: transform .2s, background .2s; }
+.kb span.tap { transform: scale(.93); background: rgba(40,70,50,.7); }
+.tg-input { background: #fff; height: 44px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px 6px; font-size: 11.5px; }
+.tg-input .tx { flex: 1; color: var(--ink); white-space: nowrap; overflow: hidden; }
+.tg-input .tx:empty::before { content: "Сообщение"; color: #a8b0b8; }
+.tg-input .send { width: 26px; height: 26px; border-radius: 50%; background: #3390ec; display: grid; place-items: center; }
+.typing { align-self: flex-start; background: #fff; border-radius: 14px; padding: 8px 11px; display: flex; gap: 4px; animation: pop .3s both; }
+.typing i { width: 6px; height: 6px; border-radius: 50%; background: #9fb3bd; animation: dots 1s infinite; } .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes dots { 50% { transform: translateY(-3px); opacity: .5; } }
+@keyframes pop { from { opacity: 0; transform: translateY(12px) scale(.96); } }
+.cursor { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: rgba(47,111,237,.25); border: 2px solid var(--accent); z-index: 9; pointer-events: none; opacity: 0; transition: left .9s var(--ease), top .9s var(--ease), opacity .3s, transform .15s; }
+.cursor.press { transform: scale(.7); background: rgba(47,111,237,.5); }
+
+.chart text { font-family: var(--sans); }
+.dev { display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; background: #fff; border-radius: 14px; border-left: 4px solid var(--accent); }
+.dev b { font-size: 20px; font-weight: 900; color: var(--navy); } .dev span { font-size: 14px; color: var(--mute); }
+.pr { display: flex; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.pr-n { font: 800 13px var(--mono); color: var(--accent); padding-top: 4px; }
+.pr-h { font-size: 19px; font-weight: 900; line-height: 1.25; color: var(--navy); }
+.pr-t { font-size: 14px; line-height: 1.45; color: var(--mute); margin-top: 5px; }
+.pr-red { margin-top: 22px; font-size: 18px; font-weight: 900; line-height: 1.35; color: var(--red); }
+.why { display: flex; flex-direction: column; align-items: flex-end; text-align: right; padding: 10px 16px; border-right: 4px solid var(--red); background: #fff; border-radius: 12px 0 0 12px; }
+.why b { font-size: 16px; } .why span { font-size: 13px; color: var(--mute); }
+.sol { flex: 1; min-width: 0; padding: 26px; display: flex; flex-direction: column; gap: 10px; }
+.sol-n { font-size: 15px; font-weight: 900; color: #fff; background: var(--accent); width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; }
+.sol-h { font-size: 28px; font-weight: 900; letter-spacing: -.02em; color: var(--navy); }
+.sol-img { flex: 1; min-height: 0; position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); margin: 6px 0 4px; }
+.sol-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sol ul { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 17px; line-height: 1.35; }
+.sol li::before { content: "— "; color: var(--accent); font-weight: 900; }
+.sol-ar { align-self: center; font-size: 40px; font-weight: 900; color: var(--accent); }
+.zoom { position: absolute; inset: 0; transform-origin: 0 0; transition: transform 1.1s cubic-bezier(.45,.05,.2,1); }
+.tour-hint { display: inline-flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--mute); margin-top: 14px; }
+.tour-hint kbd { font: 700 12px var(--mono); background: #fff; border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 6px; padding: 2px 8px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; transition-duration: .01s !important; } }
+</style>
+</head>
+<body>
+<div id="vp"><div id="stage">
+
+<!-- 1. Титул -->
+<section class="slide">
+  <div class="row" style="flex:1; gap:56px; align-items:center; position:relative; z-index:2">
+    <div class="col grow" style="gap:22px">
+      <span class="caps" data-a style="--d:.1s">HACK.OS 2.0 · команда «Двойняшки»</span>
+      <h1 class="hero" data-a style="--d:.2s">Agys</h1>
+      <p data-a style="--d:.35s; font-size:34px; font-weight:900; letter-spacing:-.02em; line-height:1.15">Пост раннего оповещения<br>о сбросах в малые реки</p>
+    </div>
+    <div data-a="z" style="--d:.3s; width:520px; height:660px; position:relative">
+      <div class="photo" style="width:100%; height:100%"><img class="kenburns" src="assets/device-top.jpg" alt="Готовый пост: корпус с солнечной панелью и антенной"></div>
+      <div class="card p" style="position:absolute; left:-80px; bottom:60px; width:280px; box-shadow:0 18px 40px rgba(0,0,0,.18)">
+        <div class="row" style="justify-content:space-between; align-items:center"><b style="font-size:14px">Состояние реки</b><span class="badge" id="t-badge">Всё в норме</span></div>
+        <div class="lscale" style="margin-top:12px" id="t-scale"></div>
+        <p class="small" style="margin-top:8px; min-height:36px" id="t-text">Показатели в пределах фона</p>
+      </div>
+    </div>
+  </div>
+  <div class="waves">
+    <svg viewBox="0 0 2400 190" preserveAspectRatio="none"><path d="M0 120 C200 80 400 160 600 120 S1000 80 1200 120 S1600 160 1800 120 S2200 80 2400 120 V190 H0Z" fill="#dfe9fb"/></svg>
+    <svg viewBox="0 0 2400 190" preserveAspectRatio="none"><path d="M0 150 C150 125 300 175 600 150 S900 125 1200 150 S1500 175 1800 150 S2100 125 2400 150 V190 H0Z" fill="#c9daf8"/></svg>
+  </div>
+</section>
+
+<!-- 2. Проблема: Казахстан -->
+<section class="slide" style="padding-bottom:70px">
+  <div class="row" style="flex:1; gap:36px; min-height:0">
+    <div class="col" style="width:520px; gap:0; justify-content:center">
+      <div class="pr" data-a="l" style="--d:.2s"><span class="pr-n">01</span><div><p class="pr-h">Ульба — 5 из 15 случаев высокого загрязнения рек по всему Казахстану</p><p class="pr-t">Казгидромет, декабрь 2025. Высокое загрязнение — вещества в воде в 10 и более раз выше нормы.</p></div></div>
+      <div class="pr" data-a="l" style="--d:.35s"><span class="pr-n">02</span><div><p class="pr-h">Риддер, 27 июля 2023: 1 350 м³ шлама попали в реку</p><p class="pr-t">Через Филипповку и Тихую — в Ульбу: взвесь ×50, нитраты ×140 от нормы. Предупреждения ниже по течению не было.</p></div></div>
+      <div class="pr" data-a="l" style="--d:.5s"><span class="pr-n">03</span><div><p class="pr-h">≈ 7 000 жителей ВКО без доступа к питьевой воде</p><p class="pr-t">Сёла берут воду из рек и самодельных скважин — для себя и для скота. Они узнают о сбросе последними.</p></div></div>
+      <p class="pr-red" data-a="l" style="--d:.7s">$6–7 млрд — потери экономики Казахстана от нехватки воды к 2030 году (концепция Водного кодекса). Каждый незамеченный сброс отнимает ещё часть чистой воды.</p>
+    </div>
+    <div class="photo" data-a="z" style="--d:.25s; width:420px">
+      <img src="assets/ulba.jpg" alt="Река Ульба в Усть-Каменогорске" style="object-position:62% 50%">
+      <span style="position:absolute; left:12px; bottom:12px; right:12px; font-size:10.5px; color:#fff; background:rgba(0,0,0,.45); padding:5px 9px; border-radius:8px">Река Ульба, Усть-Каменогорск, 2024 · фото Bok, CC BY 4.0, Wikimedia Commons</span>
+    </div>
+    <div class="col grow" style="gap:18px; justify-content:center">
+      <h2 data-a="r" style="--d:.1s; font-size:58px; text-align:right">Проблема</h2>
+      <p data-a="r" style="--d:.2s; font-size:19px; line-height:1.5; text-align:right; color:rgba(31,35,40,.85)">Рудники и заводы выше по течению сбрасывают стоки в малые реки ВКО. Сброс длится часы — а воду проверяют разовыми пробами по графику.</p>
+      <div class="col" style="gap:8px; margin-top:10px">
+        <p data-a="r" style="--d:.35s; font-size:13px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--navy); text-align:right">Без мониторинга 24/7 это не решить</p>
+        <div class="why" data-a="r" style="--d:.45s"><b>Нет момента сброса</b><span>к приезду лаборатории вода уже чистая</span></div>
+        <div class="why" data-a="r" style="--d:.55s"><b>Нет доказательств</b><span>департаменту нечем подтвердить сброс</span></div>
+        <div class="why" data-a="r" style="--d:.65s"><b>Нет виновника</b><span>выше по течению несколько рудников и заводов</span></div>
+        <div class="why" data-a="r" style="--d:.75s"><b>Нет предупреждения</b><span>жители поливают огороды и поят скот</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="src-note" style="bottom:46px">Казгидромет: бюллетень РК, декабрь 2025 · Kursiv, Kapital.kz (07.09.2023) · Azattyq Rýhy, Inform.kz · Forbes Kazakhstan: концепция Водного кодекса</p>
+</section>
+
+<!-- 3. Существующие решения -->
+<section class="slide">
+  <h2 data-a style="--d:.1s">Существующие решения</h2>
+  <div class="row" style="flex:1; gap:24px; min-height:0">
+    <div class="card grow" data-a style="--d:.2s; padding:8px 22px 18px; overflow:hidden">
+      <table id="cmp" style="width:100%; height:100%; border-collapse:collapse; font-size:15.5px"></table>
+    </div>
+    <div class="col" style="width:440px; gap:16px">
+      <div class="big" data-a="r" style="--d:.35s; padding:28px; flex:1; display:flex; flex-direction:column">
+        <b style="font-size:20px">Вероятность поймать 2-часовой сброс</b>
+        <p class="small">Монте-Карло, 10⁵ лет, 24 сброса в год</p>
+        <div class="col" style="gap:30px; margin-top:34px" id="pbars"></div>
+        <div style="margin-top:auto"><p class="kpi" style="color:var(--red); font-size:64px">23,6<small> из 24</small></p><p style="font-size:17px; margin-top:6px; color:var(--mute)">сбросов в год проходят незамеченными при отборе раз в неделю</p></div>
+      </div>
+    </div>
+  </div>
+  <p class="src-note">YSI EXO2: ysi.com/exo2 (цена прибора без датчиков) · Sentinel-2: ESA · симуляция: river-ml/exports/sampling_sim.json</p>
+</section>
+
+<!-- Наше решение -->
+<section class="slide">
+  <h2 data-a style="--d:.1s; font-size:56px">Наше решение: Agys</h2>
+  <p class="lead" data-a style="--d:.2s; max-width:1100px; font-size:24px">Пост на реке круглосуточно меряет воду, ML определяет тип сброса, а Telegram за минуты сообщает тем, кто должен действовать.</p>
+  <div class="row" style="flex:1; min-height:0; gap:22px; margin-top:10px; align-items:stretch">
+    <div class="big sol" data-a style="--d:.35s"><p class="sol-n">1</p><p class="sol-h">Пост на реке</p><div class="sol-img"><img src="assets/device-probes.jpg" alt="" style="object-position:50% 45%"></div><ul><li>pH, электропроводность, температура</li><li>камера: цвет, мутность, пена</li><li>ESP32 + солнечная панель, Wi-Fi / LoRa</li></ul></div>
+    <span class="sol-ar" data-a style="--d:.5s">→</span>
+    <div class="big sol" data-a style="--d:.6s"><p class="sol-n">2</p><p class="sol-h">ML river-ml</p><div class="sol-img"><img src="assets/sol-ml.jpg" alt="Вероятности типов сброса" style="object-fit:contain; background:#fff"></div><ul><li>находит аномалию за минуты</li><li>называет тип сброса</li><li>не путает с дождём и суточным ходом</li></ul></div>
+    <span class="sol-ar" data-a style="--d:.75s">→</span>
+    <div class="big sol" data-a style="--d:.85s"><p class="sol-n">3</p><p class="sol-h">Дашборд и Telegram</p><div class="sol-img"><img src="assets/sol-alerts.jpg" alt="Кому отправлены оповещения" style="object-position:50% 0"></div><ul><li>уровни тревоги и пакет доказательств</li><li>лаборатория, департамент, предприятия, жители</li><li>на казахском и русском</li></ul></div>
+  </div>
+</section>
+
+<!-- 3. Устройство -->
+<section class="slide">
+  <div class="row" style="flex:1; gap:30px; min-height:0">
+    <div class="phone" data-a="l" style="--d:.2s; width:320px; height:auto; border-radius:46px">
+      <div class="tg" style="background:#000; border-radius:37px"><video id="tl" src="assets/timelapse.mp4" muted loop playsinline preload="auto" style="width:100%; height:100%; object-fit:cover"></video></div>
+      <span class="badge b-red" style="position:absolute; left:24px; top:50px; z-index:6">● таймлапс сборки</span>
+    </div>
+    <div class="col grow" style="gap:16px; justify-content:center">
+      <h2 data-a style="--d:.1s">Собрали пост<br>на хакатоне</h2>
+      <div class="dev" data-a style="--d:.25s"><b>pH · EC · T</b><span>датчики в воде, замер каждые 5 секунд</span></div>
+      <div class="dev" data-a style="--d:.35s"><b>ESP32</b><span>первый фильтр аномалий прямо на плате</span></div>
+      <div class="dev" data-a style="--d:.45s"><b>Солнечная панель</b><span>работает автономно, без розетки</span></div>
+      <div class="dev" data-a style="--d:.55s"><b>Антенна LoRa</b><span>передаёт данные на километры, без интернета</span></div>
+    </div>
+    <div class="photo" data-a="r" style="--d:.3s; width:520px">
+      <img src="assets/device-probes.jpg" alt="Пост с выведенными датчиками">
+      <i class="hot" style="left:12%; top:30%"></i><div class="hot-l" style="left:17%; top:24%">Солнечная панель<span>автономное питание</span></div>
+      <i class="hot" style="left:9%; top:46%"></i><div class="hot-l" style="left:3%; top:50%">Антенна<span>связь LoRa на километры</span></div>
+      <i class="hot" style="left:89.5%; top:42.8%"></i><div class="hot-l" style="left:50%; top:28%">Датчик EC<span>электропроводность</span></div>
+      <i class="hot" style="left:82%; top:45.3%"></i><div class="hot-l" style="left:42%; top:36%">Датчик температуры<span>в стальной гильзе</span></div>
+      <i class="hot" style="left:72%; top:48.2%"></i><div class="hot-l" style="left:46%; top:55%">pH-электрод<span>кислота / щёлочь</span></div>
+      <i class="hot" style="left:26%; top:66%"></i><div class="hot-l" style="left:31%; top:69%">Индикатор<span>зелёный — пост в сети</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Сайт: тур с кликами -->
+<section class="slide" data-enter="tour" style="padding-top:44px">
+  <div class="row" style="flex:1; gap:30px; align-items:center">
+    <div class="browser" data-a="z" style="--d:.1s">
+      <div class="chrome"><i></i><i></i><i></i><span class="url" id="tour-url">localhost:8000/#/</span></div>
+      <div class="screen-wrap"><div class="zoom" id="tour-screen">
+        <div class="spot" id="tour-spot"></div>
+        <svg class="ptr" id="tour-ptr" viewBox="0 0 24 24"><path d="M4 2l15 11.5-6.6.9 3.9 7.6-3 1.5-3.9-7.7L4 20z" fill="#fff" stroke="#1f2328" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </div></div>
+    </div>
+    <div class="col grow" style="gap:18px; align-self:stretch; padding:20px 0">
+      <h2 data-a style="--d:.1s; font-size:38px">Дашборд поста</h2>
+      <div class="steps" id="tour-steps" data-a style="--d:.2s"></div>
+      <div class="step-card big" id="tour-card" data-a style="--d:.3s; padding:24px; margin-top:6px">
+        <p class="small mono" id="tour-n"></p>
+        <p id="tour-title" style="font-size:24px; font-weight:900; letter-spacing:-.02em; margin-top:6px; color:var(--navy)"></p>
+        <p id="tour-text" style="font-size:16px; line-height:1.5; margin-top:10px; color:rgba(31,35,40,.85)"></p>
+        <p class="tour-hint"><kbd>←</kbd><kbd>→</kbd> листать</p>
+      </div>
+      <p class="small" data-a style="--d:.4s; margin-top:auto">Скриншоты сняты с запущенного стенда: эмулятор поста river-ml → MQTT → river-ml (MAD + CatBoost) → сервер Agys. Курсор повторяет реальные клики.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 5. Telegram -->
+<section class="slide" data-enter="alerts" style="gap:14px">
+  <div class="row" style="align-items:flex-end; gap:30px">
+    <div class="col" style="gap:8px">
+      <h2 data-a style="--d:.1s">Один сброс — каждому своё действие</h2></div>
+    <div class="card p grow" data-a style="--d:.2s; padding:12px 18px">
+      <div class="row" style="justify-content:space-between; align-items:center"><b style="font-size:13px" id="al-title">Вода в норме</b><span class="badge" id="al-badge">Норма</span></div>
+      <div class="lscale" style="margin-top:9px" id="al-scale"></div>
+      <p class="small" id="al-note" style="margin-top:7px; min-height:18px">Житель подписывается: язык → роль</p>
+    </div>
+    <button class="pillbtn" onclick="go(cur, true)">↻ Повторить</button>
+  </div>
+  <div class="row" style="flex:1; gap:24px; justify-content:center; position:relative" id="al-phones"><div class="cursor" id="cur"></div></div>
+</section>
+
+<!-- 6. ML: датчики -->
+<section class="slide">
+  <h2 data-a style="--d:.1s">Ловим реальные инциденты и не будим зря</h2>
+  <div class="row" style="flex:1; gap:22px; min-height:0">
+    <div class="card p grow" data-a style="--d:.2s">
+      <div class="row" style="justify-content:space-between"><b style="font-size:15px">MAD-детектор на реальных данных: полнота vs ложные тревоги</b><span class="small">● 4 канала · ◆ все каналы</span></div>
+      <svg id="det" class="chart" viewBox="0 0 860 470" style="width:100%; height:calc(100% - 26px)"></svg>
+    </div>
+    <div class="col" style="width:470px; gap:16px">
+      <div class="big" data-a="r" style="--d:.35s; padding:22px">
+        <p class="caps">GECCO 2018, все каналы</p>
+        <p class="kpi" style="color:var(--navy); margin-top:6px"><span data-count="96.1" data-dec="1">0</span><small>% инцидентов</small></p>
+        <p class="small" style="margin-top:4px">49 из 51 · обучаемый LightGBM-детектор ловит за 2 мин вместо 4 (GECCO 2019)</p>
+      </div>
+      <div class="big" data-a="r" style="--d:.5s; padding:22px; flex:1">
+        <p class="caps">Суточный ход pH и температуры</p>
+        <p class="small">4 станции HydroShare, обучение 2020–21, тест 2022–24</p>
+        <div class="col" style="gap:12px; margin-top:16px" id="diurnal"></div>
+        <p style="font-size:17px; font-weight:900; margin-top:16px; color:var(--green-x)">−69% утренних ложных тревог</p>
+        <p class="small">Утренний подъём pH от фотосинтеза больше не будит лабораторию.</p>
+      </div>
+    </div>
+  </div>
+  <p class="src-note">river-ml/exports: evaluate_summary.csv · event_detector.json · baseline_metrics.csv</p>
+</section>
+
+<!-- 7. ML: тип сброса и камера -->
+<section class="slide">
+  <h2 data-a style="--d:.1s">Называем тип сброса — по датчикам и по камере</h2>
+  <div class="row" style="flex:1; gap:22px; min-height:0">
+    <div class="col" style="width:520px; gap:16px">
+      <div class="big" data-a="l" style="--d:.2s; padding:22px; flex:1">
+        <div class="row" style="justify-content:space-between; align-items:center"><b style="font-size:16px">Событие со стенда</b><span class="badge" id="cls-level"></span></div>
+        <p class="small" id="cls-sub" style="margin-top:4px"></p>
+        <div class="col" style="gap:12px; margin-top:16px" id="proba"></div>
+        <p class="caps" style="margin-top:18px; color:#9aa0a8">Почему так решила модель</p>
+        <div class="col" style="gap:4px; margin-top:6px" id="reasons"></div>
+      </div>
+      <div class="card p" data-a="l" style="--d:.35s">
+        <b style="font-size:14px">CatBoost · 8 классов · macro-F1</b>
+        <div class="col" style="gap:10px; margin-top:12px" id="f1"></div>
+        <p class="small" style="margin-top:10px">На 28 синтетических сессиях; дальше — дообучение на записях с поста.</p>
+      </div>
+    </div>
+    <div class="col grow" style="gap:14px; min-height:0">
+      <div class="row" style="gap:14px" id="cam-kpi"></div>
+      <div class="photo" data-a="r" style="--d:.4s; flex:1; background:#fff"><img src="assets/pair_animas.png" alt="Анимас до и после сброса Gold King Mine" style="object-fit:contain"></div>
+    </div>
+  </div>
+  <p class="src-note">Фото: Mike McBey, Riverhugger — CC BY / BY-SA, Wikimedia Commons · стенд: river-ml data/tea, soil, turbid</p>
+</section>
+
+<!-- 8. Итог -->
+<section class="slide">
+  <h2 data-a style="--d:.1s">Agys: минуты вместо недель</h2>
+  <div class="row" style="gap:18px" id="final"></div>
+  <div class="row" style="flex:1; gap:22px">
+    <div class="big" data-a="l" style="--d:.9s; flex:1; padding:44px; display:flex; flex-direction:column; justify-content:center; gap:10px; color:#fff; background:var(--navy)">
+      <b style="font-size:64px; letter-spacing:-.03em; line-height:1">Рахмет!</b><p style="font-size:20px; opacity:.8">Спасибо за внимание</p>
+      <p style="font-size:14px; opacity:.6; margin-top:18px">github.com/sofiyagpu/Agys · github.com/moni1489/river-ml</p>
+    </div>
+    <div class="photo" data-a="r" style="--d:1s; width:420px"><img class="kenburns" src="assets/device-top.jpg" alt="Готовый пост Agys"></div>
+  </div>
+</section>
+
+</div></div>
+<div class="foot"><span class="brand">agys<i></i></span><span id="counter"></span><div class="dots" id="dots"></div></div>
+<div class="prog" id="prog"></div>
+
+<script src="assets/data.js"></script>
+<script>
+const LEVEL = {
+  green:  { c: '#3fb67b', t: '#e6f6ed', x: '#1d7a4b', name: 'Норма', pill: 'Всё в норме', title: 'Вода в норме', action: 'Показатели в пределах фона, действий не требуется' },
+  yellow: { c: '#f2c230', t: '#fdf5d8', x: '#8a6a00', name: 'Аномалия', pill: 'Наблюдаем', title: 'Аномалия по одному сигналу', action: 'Пост переизмеряет чаще. Никого не беспокоим' },
+  orange: { c: '#f08a3c', t: '#fdece0', x: '#a6500e', name: 'Подтверждено', pill: 'Нужно внимание', title: 'Подтверждено несколькими сигналами', action: 'Лаборатории отправлен запрос на внеплановый отбор пробы' },
+  red:    { c: '#e5484d', t: '#fde6eb', x: '#c4284f', name: 'Сильное событие', pill: 'Срочные действия', title: 'Сильное и долгое событие', action: 'Пакет доказательств у департамента. Жители — после подтверждения человеком' },
+};
+const LV = ['green', 'yellow', 'orange', 'red'];
+const TYPE = { normal: 'Норма', acid: 'Кислотный сброс', alkali: 'Щелочной сброс', salt: 'Солевой сброс', turbid: 'Мутность (взвесь)', color: 'Изменение цвета', foam: 'Пена (ПАВ)', warm: 'Тёплый сброс', unknown: 'Неизвестное загрязнение' };
+const $ = (s, r = document) => r.querySelector(s);
+const h = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
+const num = (v, d = 1) => v.toFixed(d).replace('.', ',');
+
+/* ---------- Навигация ---------- */
+const slides = [...document.querySelectorAll('.slide')];
+const dots = $('#dots');
+slides.forEach((_, i) => dots.append(Object.assign(document.createElement('span'), { onclick: () => go(i) })));
+let cur = -1, timers = [];
+const later = (ms, fn) => timers.push(setTimeout(fn, ms));
+function go(i, force) {
+  i = Math.max(0, Math.min(slides.length - 1, i));
+  if (i === cur && !force) return;
+  timers.forEach(clearTimeout); timers = [];
+  slides.forEach((x, j) => { x.classList.remove('on'); x.classList.toggle('past', j < i); });
+  const s = slides[i]; cur = i;
+  void s.offsetWidth;
+  s.classList.add('on');
+  dots.querySelectorAll('span').forEach((d, j) => d.classList.toggle('on', j === i));
+  $('#counter').textContent = `${i + 1} / ${slides.length}`;
+  $('#prog').style.width = `${(i + 1) / slides.length * 100}%`;
+  history.replaceState(null, '', `#${i + 1}`);
+  s.querySelectorAll('[data-count]').forEach(countUp);
+  const v = $('#tl'); if (s.contains(v)) { v.currentTime = 0; v.play().catch(() => {}); } else v.pause();
+  ENTER[s.dataset.enter]?.(s);
+}
+function step(d) {
+  const s = slides[cur];
+  if (s.dataset.enter === 'tour' && tstep + d >= 0 && tstep + d < TOUR.length) return tourStep(tstep + d);
+  if (d < 0 && slides[cur - 1]?.dataset.enter === 'tour') slides[cur - 1].dataset.back = 1;
+  go(cur + d);
+}
+addEventListener('keydown', e => {
+  if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); step(1); }
+  if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); step(-1); }
+  if (e.key === 'Home') go(0); if (e.key === 'End') go(slides.length - 1);
+  if (e.key === 'f') document.documentElement.requestFullscreen?.();
+});
+$('#vp').addEventListener('click', e => { if (!e.target.closest('button,a,video,.steps')) step(e.clientX > innerWidth / 3 ? 1 : -1); });
+function fit() { $('#stage').style.transform = `scale(${Math.min(innerWidth / 1600, innerHeight / 900)})`; }
+addEventListener('resize', fit); fit();
+
+function countUp(el) {
+  const to = +el.dataset.count, dec = +(el.dataset.dec || 0), t0 = performance.now();
+  const step = t => { const k = Math.min(1, (t - t0) / 1600), e = 1 - (1 - k) ** 3; el.textContent = num(to * e, dec); if (k < 1 && slides[cur].contains(el)) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function scale(el) {
+  el.innerHTML = `<div class="seg">${LV.map(l => `<i style="background:${LEVEL[l].c}"></i>`).join('')}</div><span class="knob"></span>`;
+  return lvl => {
+    const i = LV.indexOf(lvl);
+    el.querySelectorAll('.seg i').forEach((x, j) => x.style.opacity = j === i ? 1 : .3);
+    Object.assign(el.querySelector('.knob').style, { left: `calc(${(i + .5) * 25}% - 8px)`, borderColor: LEVEL[lvl].c });
+  };
+}
+const badge = (el, l, text) => { Object.assign(el.style, { background: LEVEL[l].t, color: LEVEL[l].x }); el.textContent = text ?? LEVEL[l].name; };
+const bar = (label, val, w, color, d, bold) => `<div><div class="row" style="justify-content:space-between; font-size:13.5px; ${bold ? 'font-weight:800' : ''}"><span>${label}</span><span class="mono" style="font-weight:700">${val}</span></div>
+  <div style="height:10px; background:#efefec; border-radius:99px; overflow:hidden; margin-top:6px"><div class="fill" style="--w:${w}%; --d:${d}s; height:100%; border-radius:99px; background:${color}"></div></div></div>`;
+
+/* 1. Титул: шкала по кругу */
+const tSet = scale($('#t-scale')); let ti = 0; tSet('green'); badge($('#t-badge'), 'green', LEVEL.green.pill);
+setInterval(() => { if (cur !== 0) return; ti = (ti + 1) % 4; const l = LV[ti]; tSet(l); badge($('#t-badge'), l, LEVEL[l].pill); $('#t-text').textContent = LEVEL[l].action; }, 2200);
+
+/* 2–3. Проблема и решения */
+(function () {
+  $('#pbars').innerHTML = [['Отбор раз в 7 дней', 1.64], ['Раз в 10 дней', 1.15], ['Раз в 30 дней', .39], ['Пост 24/7', 100]]
+    .map(([l, v], i) => bar(l, `${num(v, v === 100 ? 0 : 2)}%`, Math.max(v, .8), v === 100 ? 'var(--green)' : 'var(--red)', .4 + i * .15, v === 100)).join('');
+})();
+
+(function () {
+  const rows = [
+    ['', 'Ручной отбор проб', 'Импортная автостанция', 'Спутник', 'Пост Agys'],
+    ['Как часто', 'разово, по графику', 'непрерывно', 'раз в ~5 дней, если нет облаков', '<b>каждые 5 с, 24/7</b>'],
+    ['Когда узнаём', 'через дни, после анализа', 'сразу', 'через дни', '<b>за минуты</b>'],
+    ['Тяжёлые металлы', '<b>точно</b>', 'нет (pH, EC, T…)', 'нет', 'косвенно: pH ↓, EC ↑ → проба'],
+    ['Малые реки', 'да', 'да', 'русло уже пикселя 10 м', 'да'],
+    ['Цена точки', 'выезд + лаборатория', 'от $7 300 только зонд YSI EXO2, датчики и связь отдельно', 'данные бесплатны', '<b>ESP32 + датчики + солнечная панель</b>'],
+    ['Кому сообщает', 'отчёт в ведомство', 'оператору', '—', '<b>лаборатории, департаменту, предприятиям, жителям</b>'],
+  ];
+  $('#cmp').innerHTML = rows.map((r, i) => `<tr data-a style="--d:${.25 + i * .08}s; ${i ? 'border-top:1px solid var(--line)' : ''}">${r.map((c, j) => i === 0
+    ? `<th style="text-align:left; padding:14px 10px; font-size:13px; ${j === 4 ? 'color:#fff; background:var(--accent); border-radius:12px 12px 0 0' : 'color:var(--mute)'}">${c}</th>`
+    : `<td style="padding:12px 10px; vertical-align:middle; line-height:1.35; ${j === 0 ? 'font-weight:800; width:130px' : ''} ${j === 4 ? 'background:#eef3fd; color:var(--accent-dark)' : ''}">${c}</td>`).join('')}</tr>`).join('');
+})();
+
+
+/* ---------- Тур по сайту: шаг на каждую стрелку, приближение к области ---------- */
+/* Короткий тур: берём кадры из assets/tour/tour.json и переписываем подписи. zoom — только где мелко */
+const RAW = Object.fromEntries((window.TOUR || []).map(t => [t.img.split('/').pop().slice(0, 2), t]));
+const pick = (k, o) => RAW[k] && { ...RAW[k], ...o };
+const TOUR = [
+  { img: 'assets/tour/01-state.jpg', title: 'Главный экран поста', text: 'Слева — состояние реки и датчики в воде, справа — камера поста. Обновляется каждые 2 секунды.' },
+  pick('01', { title: 'Состояние и датчики', text: 'Уровень тревоги, тип сброса и уверенность модели. Ниже pH, EC и температура: сработавшие каналы в рамке.', spot: [17.8, 20.5, 32.4, 49.5] }),
+  pick('04', { title: 'Графики', text: 'Выбираем период — видно, когда начался сброс и насколько ушли показатели от фона.' }),
+  pick('07', { title: 'Предупредить жителей', text: 'Лаборатория и департамент уже получили сообщения. Жителям — только после подтверждения человеком, одной кнопкой.', zoom: 1.5 }),
+  pick('08', { title: 'Карта реки', text: 'Пост на Ульбе, загрязнение ниже по течению и предприятия выше по течению — вероятные виновники.' }),
+  pick('10', { title: 'Отчёт для департамента', text: 'Пакет доказательств: время, графики, отклонения, источники и кому что отправлено. Печатается в PDF.' }),
+  pick('12', { title: 'Журнал событий', text: 'Все сбросы по уровням, типам и часу суток — видно, когда чаще брать пробы.' }),
+].filter(Boolean);
+const scr = $('#tour-screen'), spot = $('#tour-spot'), ptr = $('#tour-ptr');
+TOUR.forEach(st => [st.pre, st.img].filter(Boolean).forEach(src => {
+  if (!scr.querySelector(`img[src="${src}"]`)) scr.prepend(Object.assign(document.createElement('img'), { src, className: 'frame', alt: 'Скриншот дашборда Agys' }));
+}));
+$('#tour-steps').style.gridTemplateColumns = `repeat(${TOUR.length}, 1fr)`;
+$('#tour-steps').innerHTML = TOUR.map(() => '<span></span>').join('');
+$('#tour-steps').onclick = e => { const i = [...e.currentTarget.children].indexOf(e.target); if (i >= 0) tourStep(i); };
+const URL = { '#/': 'localhost:8000/#/', report: `localhost:8000/#/events/${(window.EV?.event_id || '').slice(0, 8)}…`, events: 'localhost:8000/#/events', alerts: 'localhost:8000/#/alerts' };
+function urlFor(src) { return /1[01]-/.test(src) ? URL.report : /12-/.test(src) ? URL.events : /1[34]-/.test(src) ? URL.alerts : URL['#/']; }
+const W = 1104, H = 690;
+let tstep = 0, zs = 1;
+const clampR = r => { const y = Math.max(r[1], 1); return [r[0], y, r[2], Math.min(r[3] - (y - r[1]), 99 - y)]; };
+function frame(src) { scr.querySelectorAll('img.frame').forEach(im => im.classList.toggle('on', im.getAttribute('src') === src)); $('#tour-url').textContent = urlFor(src); }
+function point(x, y) { ptr.style.left = `${x / 100 * W - 4 / zs}px`; ptr.style.top = `${y / 100 * H - 2 / zs}px`; }
+/* r — область в % кадра; приближаем так, чтобы она заняла экран (по высоте — к её верху, если не влезает) */
+function zoomTo(r, max = 2.3) {
+  if (!r) { zs = 1; scr.style.transform = 'none'; }
+  else {
+    const [x, y, w, hh] = clampR(r).map((v, i) => v / 100 * (i % 2 ? H : W));
+    zs = Math.max(1, Math.min(max, W / (w * 1.25), H / (hh * 1.2)));
+    const cy = hh * zs > H * .9 ? y + H * .45 / zs : y + hh / 2;
+    const tx = Math.min(0, Math.max(W - W * zs, W / 2 - (x + w / 2) * zs)), ty = Math.min(0, Math.max(H - H * zs, H / 2 - cy * zs));
+    scr.style.transform = `translate(${tx}px, ${ty}px) scale(${zs})`;
+  }
+  Object.assign(ptr.style, { width: `${28 / zs}px`, height: `${28 / zs}px` });
+  spot.style.borderWidth = `${3 / zs}px`; spot.style.borderRadius = `${14 / zs}px`;
+}
+function showSpot(r) { if (!r) return spot.classList.remove('on'); r = clampR(r); const g = 6 / zs; Object.assign(spot.style, { left: `${r[0] / 100 * W - g}px`, top: `${r[1] / 100 * H - g}px`, width: `${r[2] / 100 * W + 2 * g}px`, height: `${r[3] / 100 * H + 2 * g}px` }); spot.classList.add('on'); }
+function card(i) {
+  const c = $('#tour-card'), st = TOUR[i]; c.classList.add('out');
+  setTimeout(() => { $('#tour-n').textContent = `${i + 1} / ${TOUR.length}`; $('#tour-title').textContent = st.title; $('#tour-text').textContent = st.text; c.classList.remove('out'); }, 250);
+  [...$('#tour-steps').children].forEach((d, j) => { d.className = j === i ? 'on' : j < i ? 'done' : ''; });
+}
+function tourStep(i) {
+  const st = TOUR[i]; if (!st) return;
+  timers.forEach(clearTimeout); timers = [];
+  tstep = i; card(i);
+  if (!st.spot) { frame(st.img); showSpot(null); zoomTo(null); point(60, 45); return; }
+  if (st.click) {
+    const c = st.click, cx = c[0] + c[2] / 2, cy = c[1] + c[3] / 2;
+    showSpot(null); frame(st.pre || TOUR[i - 1]?.img || st.img);
+    zoomTo(null);
+    later(300, () => point(cx, cy));
+    later(1300, () => { ptr.classList.add('press'); const r = h('<span class="ripple"></span>'); Object.assign(r.style, { left: `${cx / 100 * W}px`, top: `${cy / 100 * H}px` }); scr.append(r); setTimeout(() => r.remove(), 800); });
+    later(1500, () => { ptr.classList.remove('press'); frame(st.img); });
+    later(2000, () => { if (st.zoom) zoomTo(st.spot, st.zoom); showSpot(st.spot); });
+  } else {
+    frame(st.img); showSpot(null); zoomTo(st.zoom ? st.spot : null, st.zoom);
+    later(500, () => { showSpot(st.spot); point(st.spot[0] + st.spot[2] * .75, Math.max(st.spot[1], 1) + 4); });
+  }
+}
+
+/* ---------- 5. Telegram ---------- */
+const clock = (() => { let m = 0; return () => `14:${String(10 + (m++ % 45)).padStart(2, '0')}`; })();
+function phone(el, role) {
+  el.innerHTML = `<div class="tg"><div class="tg-head"><div class="tg-ava"><svg width="20" height="20" viewBox="0 0 32 32"><path d="M5 13c3.5-3 7.5 3 11 0s7.5 3 11 0M5 19c3.5-3 7.5 3 11 0s7.5 3 11 0" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></div>
+    <div><b>Agys</b><span>бот</span></div><span class="tg-role">${role}</span></div><div class="chat"></div>
+    <div class="tg-input"><span class="tx"></span><span class="send"><svg width="12" height="12" viewBox="0 0 24 24" fill="#fff"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg></span></div></div>`;
+  const chat = el.querySelector('.chat'), tx = el.querySelector('.tx');
+  return {
+    chat,
+    bot(m) { if (!m) return; chat.querySelector('.typing')?.remove(); chat.append(h(`<div class="msg">${m.text.replace(/\n/g, '<br>')}<span class="t">${clock()}</span></div>`));
+      if (m.buttons?.length) chat.append(h(`<div class="kb">${m.buttons.map(r => `<div>${r.map(b => `<span>${b}</span>`).join('')}</div>`).join('')}</div>`)); },
+    typing() { if (!chat.querySelector('.typing')) chat.append(h('<div class="typing"><i></i><i></i><i></i></div>')); },
+    type(text) { let k = 0; const step = () => { tx.textContent = text.slice(0, ++k); if (k < text.length) later(80, step); else later(300, () => { tx.textContent = ''; chat.append(h(`<div class="msg out">${text}<span class="t">${clock()} ✓✓</span></div>`)); }); }; step(); },
+    tap(label) { const b = [...chat.querySelectorAll('.kb span')].reverse().find(x => x.textContent === label); b?.classList.add('tap'); return b; },
+  };
+}
+const of = (list, chat) => (window.BOT?.[list] || []).filter(m => m.chat === chat && m.text);
+const ENTER = {
+  tour(s) { tourStep(s.dataset.back ? TOUR.length - 1 : 0); delete s.dataset.back; },
+  alerts() {
+    const wrap = $('#al-phones'); wrap.querySelectorAll('.phone').forEach(x => x.remove());
+    const mk = role => { const d = h('<div class="phone"></div>'); wrap.append(d); return phone(d, role); };
+    const res = mk('тұрғын'), lab = mk('лаборатория'), dep = mk('департамент'), ent = mk('предприятие');
+    const setL = scale($('#al-scale'));
+    const level = (l, note) => { setL(l); $('#al-title').textContent = LEVEL[l].title; badge($('#al-badge'), l); $('#al-note').textContent = note; };
+    level('green', 'Житель подписывается: язык → роль');
+    const on = of('onboard_resident', 101), cur_ = $('#cur'); cur_.style.opacity = 0;
+    // подписка жителя
+    later(500, () => res.type('/start'));
+    later(1600, () => res.typing()); later(2100, () => res.bot(on[0]));
+    later(3000, () => res.tap('Қазақша')); later(3300, () => res.typing()); later(3700, () => res.bot(on[1]));
+    later(4600, () => res.tap(on[1]?.buttons?.[0]?.[0])); later(4900, () => res.typing()); later(5300, () => res.bot(on[2]));
+    // эскалация
+    later(6600, () => level('yellow', 'Жёлтый: никому, только дашборд'));
+    later(8000, () => { level('orange', 'Оранжевый: лаборатории — взять пробу за 2 ч'); lab.typing(); });
+    later(8700, () => of('orange', 102).forEach(m => lab.bot(m)));
+    later(10800, () => { level('red', 'Красный: департаменту — пакет доказательств, предприятиям — проверить очистные'); dep.typing(); ent.typing(); });
+    later(11600, () => { of('red', 103).forEach(m => dep.bot(m)); of('red', 105).forEach(m => ent.bot(m)); });
+    later(13600, () => {
+      const btn = [...dep.chat.querySelectorAll('.kb span')].pop(); if (!btn) return;
+      const k = wrap.getBoundingClientRect().width / wrap.offsetWidth, r = btn.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+      const x = (r.left - w.left + r.width / 2) / k - 13, y = (r.top - w.top + r.height / 2) / k - 13;
+      Object.assign(cur_.style, { left: `${x + 60}px`, top: `${y - 140}px`, opacity: 1 });
+      later(80, () => Object.assign(cur_.style, { left: `${x}px`, top: `${y}px` }));
+      later(1100, () => { cur_.classList.add('press'); btn.classList.add('tap'); });
+      later(1350, () => { cur_.classList.remove('press'); btn.classList.remove('tap'); btn.textContent = of('confirm', 103).length ? (window.BOT.confirm.find(m => m.api)?.buttons?.[0]?.[0] || 'Жители предупреждены') : 'Жители предупреждены'; cur_.style.opacity = 0; $('#al-note').textContent = 'Департамент подтвердил — предупреждение уходит жителям'; });
+      later(1700, () => { dep.typing(); res.typing(); });
+      later(2400, () => { of('confirm', 103).forEach(m => dep.bot(m)); of('confirm', 101).forEach(m => res.bot(m)); });
+    });
+    later(19500, () => { level('green', 'Норма: отбой лаборатории и департаменту'); lab.typing(); dep.typing(); });
+    later(20200, () => { of('all_clear', 102).forEach(m => lab.bot(m)); of('all_clear', 103).forEach(m => dep.bot(m)); });
+  },
+};
+
+/* ---------- 6. ML: детектор ---------- */
+(function () {
+  const D = window.NUM?.detector?.evaluate_by_dataset || [];
+  const W = 860, H = 470, L = 70, R = 20, T = 20, B = 50;
+  const x = fa => L + (Math.log10(fa) + 2.5) / 1.7 * (W - L - R), y = r => T + (1 - r) * (H - T - B);
+  let s = '';
+  [.003, .01, .03, .1].forEach(v => s += `<line x1="${x(v)}" y1="${T}" x2="${x(v)}" y2="${H - B}" stroke="#efefec"/><text x="${x(v)}" y="${H - B + 20}" font-size="12" fill="#9aa0a8" text-anchor="middle">${String(v).replace('.', ',')}</text>`);
+  [0, .25, .5, .75, 1].forEach(v => s += `<line x1="${L}" y1="${y(v)}" x2="${W - R}" y2="${y(v)}" stroke="#efefec"/><text x="${L - 10}" y="${y(v) + 4}" font-size="12" fill="#9aa0a8" text-anchor="end">${v * 100}%</text>`);
+  s += `<text x="${(W + L) / 2}" y="${H - 8}" font-size="12" fill="#707782" text-anchor="middle">ложные тревоги в час (лог. шкала)</text>`;
+  s += `<line x1="${x(.05)}" y1="${T}" x2="${x(.05)}" y2="${H - B}" stroke="#e5484d" stroke-dasharray="5 5" stroke-width="2"/><text x="${x(.05) + 6}" y="${H - B - 8}" font-size="12" font-weight="800" fill="#c4284f">лимит 0,05/ч</text>`;
+  s += `<line x1="${L}" y1="${y(.7)}" x2="${W - R}" y2="${y(.7)}" stroke="#8a6fd8" stroke-dasharray="5 5" stroke-width="2"/><text x="${L + 8}" y="${y(.7) - 8}" font-size="12" font-weight="800" fill="#5a43b8">цель: полнота ≥ 70%</text>`;
+  const name = d => d.replace('hydroshare:', '').replace('gecco', 'GECCO ').replace(/:(\d+)/, ' $1');
+  D.forEach((d, i) => {
+    const cx = x(Math.max(d.false_alarms_per_hour, .0035)), cy = y(d.recall), all = d.mode === 'all_channels', right = all && cx > 560;
+    const mark = all ? `<rect x="${cx - 9}" y="${cy - 9}" width="18" height="18" transform="rotate(45 ${cx} ${cy})" fill="#3fb67b" stroke="#fff" stroke-width="2"/>` : `<circle cx="${cx}" cy="${cy}" r="9" fill="${d.dataset.startsWith('gecco') ? '#2f6fed' : '#1f8aa8'}" stroke="#fff" stroke-width="2"/>`;
+    s += `<g class="dot-in" style="--d:${.5 + i * .12}s">${mark}<text x="${right ? cx : cx + 14}" y="${right ? (d.dataset === 'gecco2017' ? cy + 30 : cy - 16) : cy + 4}" text-anchor="${right ? 'middle' : 'start'}" font-size="12" font-weight="700" fill="#1f2328">${name(d.dataset)}</text></g>`;
+  });
+  $('#det').innerHTML = s;
+  const T_ = window.NUM?.diurnal_baseline?.totals || {};
+  $('#diurnal').innerHTML = [['Сырой MAD', T_.raw_fa, '#e5484d'], ['Профиль по часу суток', T_.seasonal_fa, '#f08a3c'], ['LightGBM суточный ход', T_.lgbm_fa, '#3fb67b']]
+    .map(([l, v, c], i) => bar(l, `${v} ложных`, v / T_.raw_fa * 100, c, .6 + i * .15, i === 2)).join('');
+})();
+
+/* ---------- 7. ML: тип и камера ---------- */
+(function () {
+  const C = window.NUM?.classifier || {};
+  $('#f1').innerHTML = [['Правила', C.macro_f1?.rules, '#9aa3ad'], ['LightGBM', C.macro_f1?.lgbm, '#6a56d8'], ['CatBoost', C.macro_f1?.catboost, '#2f6fed']]
+    .map(([l, v, c], i) => bar(l, num(v ?? 0, 3), ((v ?? 0) - .9) / .1 * 100, c, .5 + i * .15, i === 2)).join('');
+  const E = window.EV;
+  if (E) {
+    badge($('#cls-level'), E.level);
+    $('#cls-sub').textContent = `ΔpH ${num(E.delta.ph, 2)} · ΔEC25 +${Math.round(E.delta.ec25_us_cm)} мкСм/см · сигналы: ${E.signals.join(', ')}`;
+    $('#proba').innerHTML = Object.entries(E.proba).sort((a, b) => b[1] - a[1]).slice(0, 4)
+      .map(([k, p], i) => bar(TYPE[k] || k, `${Math.round(p * 100)}%`, p * 100, i ? '#c9ccd1' : LEVEL[E.level].c, .5 + i * .12, !i)).join('');
+    $('#reasons').innerHTML = (E.explanation || []).map(r => `<p class="small" style="color:var(--ink)">• ${r.feature}: <span class="mono">${num(r.value, 2)}</span> <span style="color:var(--mute)">(вклад ${num(r.contribution, 1)})</span></p>`).join('');
+  }
+  const M = window.NUM?.camera_real?.max_values || {};
+  $('#cam-kpi').innerHTML = [['Чай', `ΔE ${num(M.tea?.dE ?? 0)}`, '#1f8aa8'], ['Почва', `ΔE ${num(M.soil?.dE ?? 0)}`, '#9a7140'], ['Взвесь', `мутн. ${num(M.turbid?.turbidity ?? 0, 2)}`, '#5b6470'], ['Анимас, 2015', 'ΔE 31,8', '#e08a1e']]
+    .map(([t, v, c], i) => `<div class="card p grow" data-a="r" style="--d:${.3 + i * .08}s; border-top:4px solid ${c}"><p class="caps" style="color:${c}">${t}</p><p style="font-size:22px; font-weight:900; margin-top:4px" class="mono">${v}</p><p class="small">${i < 3 ? 'стенд · порог ' + (i < 2 ? 'ΔE 6' : '0,08') : 'реальная пара фото'}</p></div>`).join('');
+})();
+
+/* ---------- 8. Итог ---------- */
+$('#final').innerHTML = [['100%', 'сбросов ловит пост 24/7 против 1,64% при отборе раз в неделю', 'var(--green)'], ['96,1%', 'реальных инцидентов GECCO 2018 ловит детектор', 'var(--accent)'], ['8', 'типов сброса различает классификатор', 'var(--navy)'], ['−69%', 'утренних ложных тревог', 'var(--orange)'], ['4 × 2', 'роли в боте на казахском и русском', 'var(--teal)']]
+  .map(([k, t, c], i) => `<div class="big" data-a style="--d:${.2 + i * .12}s; flex:1; padding:22px"><p class="kpi" style="color:${c}">${k}</p><p class="small" style="margin-top:8px; font-size:13.5px">${t}</p></div>`).join('');
+
+go(Math.max(0, (parseInt(location.hash.slice(1)) || 1) - 1));
+</script>
+</body>
+</html>
